@@ -3,8 +3,10 @@ Imports System.Configuration
 Imports System.Data.Odbc
 Imports System.IO
 Imports System.Net
+Imports System.Security.Cryptography
 Imports System.Text
 Imports System.Text.RegularExpressions
+Imports System.Web
 
 Public Class backup
 
@@ -77,7 +79,8 @@ Public Class backup
     End Function
 
     Private Sub backup_Load(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles MyBase.Load
-
+        GetDSNs()
+        cmbDSN.SelectedIndex = cmbDSN.FindStringExact(GetSetting(AppName, "Connection", "DSN"))
         txtUsername.Text = GetSetting(AppName, "Credentials", "username")
         cmbPassword.SelectedIndex = CInt(GetSetting(AppName, "Credentials", "passwordOrToken", CStr(PasswordOrToken.Neither)))
         txtPassword.Text = GetSetting(AppName, "Credentials", "password")
@@ -186,6 +189,7 @@ Public Class backup
         Else
             automode = False
             Me.Text = Title & " " & myBuildInfo.ProductVersion
+            showHideControls()
             If txtUsername.Text.Length > 0 And txtPassword.Text.Length > 0 And txtServer.Text.Length > 0 Then
                 If (cmbPassword.SelectedIndex = PasswordOrToken.password And txtAppToken.Text.Length > 0) Or cmbPassword.SelectedIndex = PasswordOrToken.token Then
                     tabs.SelectedIndex = 1
@@ -195,7 +199,10 @@ Public Class backup
     End Sub
     Sub showHideControls()
         Try
-            Dim usernamePresent As Boolean = txtUsername.Text.Length > 0
+            Dim useDSN As Boolean = cmbDSN.SelectedIndex > 0
+            txtUsername.Visible = Not useDSN
+            lblUsername.Visible = txtUsername.Visible
+            Dim usernamePresent As Boolean = txtUsername.Visible And txtUsername.Text.Length > 0
             cmbPassword.Visible = usernamePresent
             txtPassword.Visible = cmbPassword.SelectedIndex <> PasswordOrToken.Neither And usernamePresent
             txtServer.Visible = txtPassword.Visible And txtPassword.Text.Length > 0
@@ -203,15 +210,16 @@ Public Class backup
             lblAppToken.Visible = usernamePresent And cmbPassword.SelectedIndex = PasswordOrToken.password
             txtAppToken.Visible = lblAppToken.Visible
             btnAppToken.Visible = lblAppToken.Visible
-            btnUserToken.Visible = usernamePresent And cmbPassword.SelectedIndex = PasswordOrToken.token
+            btnUserToken.Visible = Not useDSN And usernamePresent And cmbPassword.SelectedIndex = PasswordOrToken.token
             ckbDetectProxy.Visible = txtServer.Text.Length > 0 And txtServer.Visible
-            txtServer.Visible = txtUsername.Text.Length > 0 And txtPassword.Text.Length > 0 And cmbPassword.SelectedIndex <> PasswordOrToken.Neither
-            lblServer.Visible = txtServer.Visible
+            txtServer.Visible = usernamePresent And txtUsername.Text.Length > 0 And txtPassword.Text.Length > 0 And cmbPassword.SelectedIndex <> PasswordOrToken.Neither
+            lblServer.Visible = usernamePresent And txtServer.Visible
             txtAppToken.Visible = txtUsername.Text.Length > 0 And cmbPassword.SelectedIndex = PasswordOrToken.password And txtPassword.Text.Length > 0 And txtServer.Text.Length > 0
             lblAppToken.Visible = txtAppToken.Visible
             btnAppToken.Visible = txtAppToken.Visible
             btnUserToken.Visible = txtUsername.Text.Length > 0 And cmbPassword.SelectedIndex = PasswordOrToken.token
-            Dim showListTables As Boolean = (txtUsername.Text.Length > 0) And (cmbPassword.SelectedIndex <> PasswordOrToken.Neither) And (txtPassword.Text.Length > 0) And (txtServer.Text.Length > 0)
+            ckbUnicode.Visible = txtUsername.Visible
+            Dim showListTables As Boolean = ((txtUsername.Text.Length > 0) And (cmbPassword.SelectedIndex <> PasswordOrToken.Neither) And (txtPassword.Text.Length > 0) And (txtServer.Text.Length > 0)) Or useDSN
             btnListTables.Visible = showListTables
             btnTest.Visible = showListTables
             cmbAttachments.Visible = showListTables
@@ -224,6 +232,7 @@ Public Class backup
     Sub SaveSettings()
         Try
             If automode Then Exit Sub
+            SaveSetting(AppName, "Connection", "DSN", cmbDSN.Text)
             SaveSetting(AppName, "backup", "dbids", createDBIDList())
             SaveSetting(AppName, "Credentials", "username", txtUsername.Text)
             SaveSetting(AppName, "Credentials", "password", txtPassword.Text)
@@ -286,6 +295,30 @@ Public Class backup
         Catch excpt As Exception
             PopUpMsgBox(excpt.Message, MsgBoxStyle.OkOnly, AppName)
         End Try
+    End Sub
+    Private Sub GetDSNs()
+        Dim strKeyNames() As String
+        Dim intKeyCount As Integer
+        Dim intCount As Integer
+        Dim key As Microsoft.Win32.RegistryKey
+        cmbDSN.Items.Add("Use a DSN-less connection")
+        key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey("software\odbc\odbc.ini\odbc data sources")
+        strKeyNames = key.GetValueNames() 'Get an array of the key names
+        intKeyCount = key.ValueCount() 'Get the number of keys
+        For intCount = 0 To intKeyCount - 1
+            If key.GetValue(strKeyNames(intCount)) = "QuNect ODBC for QuickBase" Or key.GetValue(strKeyNames(intCount)) = "QuNect Unicode ODBC for QuickBase" Then
+                cmbDSN.Items.Add(strKeyNames(intCount))
+            End If
+        Next
+        key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey("software\odbc\odbc.ini\odbc data sources")
+        strKeyNames = key.GetValueNames() 'Get an array of the value names
+        intKeyCount = key.ValueCount() 'Get the number of values
+        For intCount = 0 To intKeyCount - 1
+            If key.GetValue(strKeyNames(intCount)) = "QuNect ODBC for QuickBase" Or key.GetValue(strKeyNames(intCount)) = "QuNect Unicode ODBC for QuickBase" Then
+                cmbDSN.Items.Add(strKeyNames(intCount))
+            End If
+        Next
+        cmbDSN.SelectedIndex = 0
     End Sub
     Private Sub txtUsername_TextChanged(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles txtUsername.TextChanged
         SaveSettings()
@@ -561,14 +594,21 @@ Public Class backup
         backup()
     End Sub
     Private Function buildConnectionString(additionalFolders As String) As String
-        buildConnectionString = "FIELDNAMECHARACTERS=all;uid=" & txtUsername.Text
-        buildConnectionString &= ";pwd=" & txtPassword.Text
-        If ckbUnicode.Checked Then
-            buildConnectionString &= ";driver={QuNect Unicode ODBC for QuickBase};IGNOREDUPEFIELDNAMES=1;"
+        If cmbDSN.SelectedIndex > 0 Then
+            buildConnectionString = "DSN=" & cmbDSN.Text
         Else
-            buildConnectionString &= ";driver={QuNect ODBC for QuickBase};IGNOREDUPEFIELDNAMES=1;"
+            buildConnectionString = "UID=" & txtUsername.Text
+            buildConnectionString &= ";PWD=" & txtPassword.Text
+            buildConnectionString &= ";quickbaseserver=" & txtServer.Text
+            If ckbUnicode.Checked Then
+                buildConnectionString &= ";driver={QuNect Unicode ODBC for QuickBase}"
+            Else
+                buildConnectionString &= ";driver={QuNect ODBC for QuickBase}"
+            End If
         End If
-        buildConnectionString &= ";quickbaseserver=" & txtServer.Text
+        buildConnectionString &= ";IGNOREDUPEFIELDNAMES=1"
+        buildConnectionString &= ";FIELDNAMECHARACTERS=all"
+
         If ckbDetectProxy.Checked Then
             buildConnectionString &= ";DETECTPROXY=1"
         End If
@@ -1165,6 +1205,11 @@ Public Class backup
 
     Private Sub ckbUnicode_CheckStateChanged(sender As Object, e As EventArgs) Handles ckbUnicode.CheckStateChanged
         SaveSettings()
+    End Sub
+
+    Private Sub cmbDSN_SelectedIndexChanged(sender As Object, e As EventArgs) Handles cmbDSN.SelectedIndexChanged
+        SaveSettings()
+        showHideControls()
     End Sub
 End Class
 
