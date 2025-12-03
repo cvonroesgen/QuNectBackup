@@ -914,7 +914,11 @@ Public Class backup
                                                         If (filePrefix.Length() + fileSuffix.Length() > 255) Then
                                                             filePrefix = filePrefix.Remove(255 - fileSuffix.Length())
                                                         End If
-                                                        Directory.CreateDirectory(folderPath & "\" & dbid)
+                                                        Try
+                                                            Directory.CreateDirectory(folderPath & "\" & dbid)
+                                                        Catch ex As Exception
+                                                            Throw New FolderException("Could not create folder " & folderPath & "\" & dbid & " because " & ex.Message)
+                                                        End Try
                                                         filepath = folderPath & "\" & dbid & "\" & filePrefix + fileSuffix
 
                                                         Using reader As BinaryReader = New BinaryReader(rawStream)
@@ -929,7 +933,7 @@ Public Class backup
                                         End Using
                                     End If
                                 Catch excpt As Exception
-                                    strCell = "Could not download " & strCell & " because " & excpt.Message
+                                    strCell = "Could not download " & strCell & " into " & folderPath & "\" & dbid & " because " & excpt.Message
                                 End Try
                                 objWriter.Write(comma & """")
                                 objWriter.Write(Replace(strCell, """", """"""))
@@ -1211,6 +1215,23 @@ Public Class backup
         SaveSettings()
         showHideControls()
     End Sub
+End Class
+Public Class FolderException
+    Inherits Exception
+
+    Public Sub New()
+        MyBase.New()
+    End Sub
+
+    Public Sub New(message As String)
+        MyBase.New(message)
+    End Sub
+
+    Public Sub New(message As String, inner As Exception)
+        MyBase.New(message, inner)
+    End Sub
+
+
 End Class
 
 
