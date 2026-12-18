@@ -50,11 +50,6 @@ Public Class backup
         password = 1
         token = 2
     End Enum
-    Enum FieldsToBackup
-        allExceptReportLinkAndformulaURL = 0
-        builtInAndEntry = 1
-        allFields = 2
-    End Enum
     Private qdbVer As qdbVersion = New qdbVersion
 
     Function createDBIDList() As String
@@ -126,6 +121,9 @@ Public Class backup
 
         Dim optionSetting As String = GetSetting(AppName, "backup", "options", "hours=0")
         parseOptionsSetting(optionSetting)
+        txtLogFile.Text = GetSetting(AppName, "backup", "logFile", "")
+        Dim defaultLogEnabled As String = If(txtLogFile.Text.Length > 0, "1", "0")
+        ckbLogFile.Checked = GetSetting(AppName, "backup", "logFileEnabled", defaultLogEnabled) = "1"
         If appSettings.Settings.Item("location") IsNot Nothing AndAlso appSettings.Settings.Item("location").Value.Length > 0 Then
             txtBackupFolder.Text = appSettings.Settings.Item("location").Value
         Else
@@ -166,10 +164,12 @@ Public Class backup
                 parseOptionsSetting(cmdLineArgs(arg.options))
             End If
             If cmdLineArgs.Length > arg.logFile Then
-                'open log file
-                logFile = New StreamWriter(File.Open(cmdLineArgs(arg.logFile), FileMode.Append))
-                logFile.WriteLine()
-                logFile.WriteLine(DateTime.Now & " " & "Started backup: " & dbids)
+                txtLogFile.Text = cmdLineArgs(arg.logFile)
+                If txtLogFile.Text.Length > 0 Then
+                    logFile = New StreamWriter(File.Open(txtLogFile.Text, FileMode.Append))
+                    logFile.WriteLine()
+                    logFile.WriteLine(DateTime.Now & " " & "Started backup: " & dbids)
+                End If
             End If
             If cmdLineArgs.Length > arg.unicode Then
                 If cmdLineArgs(arg.unicode) = "1" Then
@@ -180,8 +180,7 @@ Public Class backup
             End If
             listTables(dbids)
             backup()
-            If cmdLineArgs.Length > arg.logFile Then
-                'open log file
+            If logFile IsNot Nothing Then
                 logFile.WriteLine(DateTime.Now & " " & "Finished backup: " & dbids)
                 logFile.Close()
             End If
@@ -218,7 +217,7 @@ Public Class backup
             lblAppToken.Visible = txtAppToken.Visible
             btnAppToken.Visible = txtAppToken.Visible
             btnUserToken.Visible = txtUsername.Text.Length > 0 And cmbPassword.SelectedIndex = PasswordOrToken.token
-            ckbUnicode.Visible = txtUsername.Visible
+            ckbUnicode.Enabled = Not useDSN
             Dim showListTables As Boolean = ((txtUsername.Text.Length > 0) And (cmbPassword.SelectedIndex <> PasswordOrToken.Neither) And (txtPassword.Text.Length > 0) And (txtServer.Text.Length > 0)) Or useDSN
             btnListTables.Visible = showListTables
             btnTest.Visible = showListTables
@@ -263,14 +262,9 @@ Public Class backup
                 SaveSetting(AppName, "Credentials", "detectproxysettings", "0")
             End If
             SaveSetting(AppName, "Credentials", "passwordOrToken", cmbPassword.SelectedIndex)
-            Dim options As String = ""
-            If cmbFieldsToBackup.SelectedIndex = FieldsToBackup.builtInAndEntry Then
-                options &= "onlyEntryFields,"
-            ElseIf cmbFieldsToBackup.SelectedIndex = FieldsToBackup.allFields Then
-                options &= "allFields,"
-            End If
-            options &= "hours=" & upDownHours.Value
-            SaveSetting(AppName, "backup", "options", options)
+            SaveSetting(AppName, "backup", "logFile", txtLogFile.Text)
+            SaveSetting(AppName, "backup", "logFileEnabled", If(ckbLogFile.Checked, "1", "0"))
+            SaveSetting(AppName, "backup", "options", createOptionsSetting())
             If ckbLogAPI.Checked Then
                 SaveSetting(AppName, "backup", "logAPI", "1")
             Else
@@ -360,6 +354,7 @@ Public Class backup
 
                 If qdbVer.year < 17 Then
                     PopUpMsgBox("You are running the 20" & qdbVer.year & " version of QuNect ODBC for QuickBase. Please install the latest version from https://qunect.com/download/QuNect.exe", MsgBoxStyle.OkOnly, AppName)
+                    If automode Then Environment.ExitCode = 1
                     quNectConn.Dispose()
                     Me.Cursor = Cursors.Default
                     Exit Sub
@@ -378,6 +373,7 @@ Public Class backup
             Else
                 PopUpMsgBox(excpt.Message, MsgBoxStyle.OkOnly, AppName)
             End If
+            If automode Then Environment.ExitCode = 1
             Exit Sub
         End Try
     End Sub
@@ -618,7 +614,7 @@ Public Class backup
         If ckbLogSQL.Checked Then
             buildConnectionString &= ";LOGSQL=1"
         End If
-        If cmbFieldsToBackup.SelectedIndex = FieldsToBackup.builtInAndEntry Then
+        If rdbOnlyEntryFields.Checked Then
             buildConnectionString &= ";DONTFOLLOWRELATIONSHIPS=1"
         End If
         If appdbid.Length Then
@@ -652,7 +648,7 @@ Public Class backup
         Else
             buildConnectionString &= ";PWDISPASSWORD=0"
         End If
-        If cmbFieldsToBackup.SelectedIndex = FieldsToBackup.allFields Then
+        If rdbAllFields.Checked Then
             buildConnectionString &= ";ALLFIELDS=1"
         End If
     End Function
@@ -660,6 +656,7 @@ Public Class backup
         'here we need to go through the list and backup
         If cmbAttachments.SelectedIndex = 3 And qdbVer.year < yearForAllFileURLs Then
             PopUpMsgBox("Please upgrade to the latest version of QuNect ODBC for QuickBase to list all file URLs instead of just the current revision file URL.", MsgBoxStyle.OkOnly, AppName)
+            Environment.ExitCode = 1
             Return
         End If
         Dim i As Integer
@@ -692,12 +689,16 @@ Public Class backup
                             quNectConn.Open()
                         Catch excpt As Exception
                             PopUpMsgBox(excpt.Message(), MsgBoxStyle.OkOnly, AppName)
+                            Environment.ExitCode = 1
                             quNectConn.Dispose()
                             Me.Cursor = Cursors.Default
                             Exit Sub
                         End Try
                     End If
                     Dim successFailure As backupResult = backupTable(dbName, dbid, quNectConn)
+                    If Not successFailure.result OrElse successFailure.okayCancel = DialogResult.Cancel Then
+                        Environment.ExitCode = 1
+                    End If
                     If successFailure.okayCancel = DialogResult.Cancel Then
                         Exit For
                     End If
@@ -716,6 +717,7 @@ Public Class backup
                 quNectConn.Dispose()
             Catch excpt As Exception
                 PopUpMsgBox(excpt.Message(), MsgBoxStyle.OkOnly, AppName)
+                Environment.ExitCode = 1
                 quNectConn.Dispose()
                 Me.Cursor = Cursors.Default
                 Exit Sub
@@ -763,7 +765,7 @@ Public Class backup
                     recordCount = dr.GetValue(0)
                 End If
                 quickBaseSQL = "select fid, field_type, formula, mode, column_name from """ & dbid & "~fields"""
-                If cmbFieldsToBackup.SelectedIndex = FieldsToBackup.builtInAndEntry Then
+                If rdbOnlyEntryFields.Checked Then
                     quickBaseSQL &= " WHERE mode = '' OR role <> ''"
                 End If
                 catchErrorMessage = "Could not get field identifiers and types for table " & dbid
@@ -775,6 +777,8 @@ Public Class backup
                 dr = quNectCmd.ExecuteReader()
 
                 If Not dr.HasRows Then
+                    PopUpMsgBox("Could not get field identifiers and types for table " & dbid & ": no fields were returned.", MsgBoxStyle.OkOnly, AppName)
+                    backupTable.result = False
                     dr.Close()
                     dr.Dispose()
                     Exit Function
@@ -833,10 +837,8 @@ Public Class backup
                         objWriter.Dispose()
                     End Using
                 Catch excpt As Exception
-                    If Not automode Then
-                        backupTable.okayCancel = PopUpMsgBox("Could not open file " & filepath & " because " & excpt.Message() & vbCrLf & "Would you like to continue?", MsgBoxStyle.OkCancel, AppName)
-                        backupTable.result = False
-                    End If
+                    backupTable.okayCancel = PopUpMsgBox("Could not open file " & filepath & " because " & excpt.Message() & vbCrLf & "Would you like to continue?", MsgBoxStyle.OkCancel, AppName)
+                    backupTable.result = False
                     Exit Function
                 End Try
                 'here we need to open a file
@@ -853,6 +855,8 @@ Public Class backup
                 dr = quNectCmd.ExecuteReader()
 
                 If Not dr.HasRows Then
+                    PopUpMsgBox("Could not back up table " & dbid & ": no records were returned and no CSV file was written.", MsgBoxStyle.OkOnly, AppName)
+                    backupTable.result = False
                     dr.Close()
                     dr.Dispose()
                     Exit Function
@@ -934,6 +938,8 @@ Public Class backup
                                     End If
                                 Catch excpt As Exception
                                     strCell = "Could not download " & strCell & " into " & folderPath & "\" & dbid & " because " & excpt.Message
+                                    backupTable.result = False
+                                    If automode Then PopUpMsgBox(strCell, MsgBoxStyle.OkOnly, AppName)
                                 End Try
                                 objWriter.Write(comma & """")
                                 objWriter.Write(Replace(strCell, """", """"""))
@@ -955,10 +961,8 @@ Public Class backup
                 dr.Dispose()
                 quNectCmd.Dispose()
             Catch excpt As Exception
-                If Not automode Then
-                    backupTable.okayCancel = PopUpMsgBox(catchErrorMessage & " because " & excpt.Message() & vbCrLf & "Would you like to continue?", MsgBoxStyle.OkCancel, AppName)
-                    backupTable.result = False
-                End If
+                backupTable.okayCancel = PopUpMsgBox(catchErrorMessage & " because " & excpt.Message() & vbCrLf & "Would you like to continue?", MsgBoxStyle.OkCancel, AppName)
+                backupTable.result = False
                 Exit Function
             End Try
         End Using
@@ -1112,6 +1116,10 @@ Public Class backup
             PopUpMsgBox("This feature is only avialable when using a user token instead of a password.", MsgBoxStyle.OkOnly, AppName)
             Exit Sub
         End If
+        If ckbLogFile.Checked AndAlso txtLogFile.Text.Length = 0 Then
+            PopUpMsgBox("Please select a command-line log file or turn off activity logging.", MsgBoxStyle.OkOnly, AppName)
+            Exit Sub
+        End If
         Dim dbids As String = createDBIDList()
         If dbids = "" Then
             dbids = "all"
@@ -1140,13 +1148,8 @@ Public Class backup
             arguments &= " ""0"""
         End If
         arguments &= " """ & cmbAttachments.SelectedIndex & """"
-        arguments &= " ""hours=" & upDownHours.Value
-        If cmbFieldsToBackup.SelectedIndex = FieldsToBackup.builtInAndEntry Then
-            arguments &= ",onlyEntryFields,"
-        ElseIf cmbFieldsToBackup.SelectedIndex = FieldsToBackup.allFields Then
-            arguments &= ",allFields,"
-        End If
-        arguments &= """"
+        arguments &= " """ & If(ckbLogFile.Checked, txtLogFile.Text, "") & """"
+        arguments &= " """ & createOptionsSetting() & """"
         If ckbUnicode.Checked Then
             arguments &= " ""1"""
         Else
@@ -1159,7 +1162,7 @@ Public Class backup
     End Sub
     Private Function PopUpMsgBox(msg As String) As MsgBoxResult
         If automode Then
-            If cmdLineArgs.Length > arg.logFile Then
+            If logFile IsNot Nothing Then
                 logFile.WriteLine(DateTime.Now & " " & msg)
             End If
         Else
@@ -1168,20 +1171,30 @@ Public Class backup
     End Function
     Private Function PopUpMsgBox(msg As String, Style As MsgBoxStyle, Title As String) As MsgBoxResult
         If automode Then
-            If cmdLineArgs.Length > arg.logFile Then
+            If logFile IsNot Nothing Then
                 logFile.WriteLine(DateTime.Now & " " & msg)
             End If
         Else
             Return MsgBox(msg, Style, Title)
         End If
     End Function
+    Private Function createOptionsSetting() As String
+        Dim options As String = "hours=" & upDownHours.Value
+        If rdbOnlyEntryFields.Checked Then
+            options &= ",onlyEntryFields"
+        ElseIf rdbAllFields.Checked Then
+            options &= ",allFields"
+        End If
+        Return options
+    End Function
+
     Sub parseOptionsSetting(options As String)
         If Regex.IsMatch(options, "onlyEntryFields", RegexOptions.IgnoreCase) Then
-            cmbFieldsToBackup.SelectedIndex = FieldsToBackup.builtInAndEntry
+            rdbOnlyEntryFields.Checked = True
         ElseIf Regex.IsMatch(options, "allFields", RegexOptions.IgnoreCase) Then
-            cmbFieldsToBackup.SelectedIndex = FieldsToBackup.allFields
+            rdbAllFields.Checked = True
         Else
-            cmbFieldsToBackup.SelectedIndex = FieldsToBackup.allExceptReportLinkAndformulaURL
+            rdbDefaultFields.Checked = True
         End If
         Dim m As Match = Regex.Match(options, "hours=(\d+)", RegexOptions.IgnoreCase)
         If m.Success Then
@@ -1191,11 +1204,34 @@ Public Class backup
         End If
     End Sub
 
-    Private Sub ckbOnlyUserEntry_CheckStateChanged(sender As Object, e As EventArgs)
+    Private Sub fieldSelection_CheckedChanged(sender As Object, e As EventArgs) Handles rdbOnlyEntryFields.CheckedChanged, rdbAllFields.CheckedChanged, rdbDefaultFields.CheckedChanged
+        If DirectCast(sender, RadioButton).Checked Then SaveSettings()
+    End Sub
+
+    Private Sub txtLogFile_TextChanged(sender As Object, e As EventArgs) Handles txtLogFile.TextChanged
         SaveSettings()
     End Sub
 
-    Private Sub upDownHours_TextChanged(sender As Object, e As EventArgs) Handles upDownHours.TextChanged
+    Private Sub ckbLogFile_CheckedChanged(sender As Object, e As EventArgs) Handles ckbLogFile.CheckedChanged
+        btnLogFile.Visible = ckbLogFile.Checked
+        txtLogFile.Visible = ckbLogFile.Checked
+        SaveSettings()
+    End Sub
+
+    Private Sub btnLogFile_Click(sender As Object, e As EventArgs) Handles btnLogFile.Click
+        Using dialog As New SaveFileDialog
+            dialog.Title = "Select command-line log file"
+            dialog.Filter = "Log files (*.log)|*.log|All files (*.*)|*.*"
+            dialog.AddExtension = False
+            dialog.OverwritePrompt = False
+            dialog.FileName = txtLogFile.Text
+            If dialog.ShowDialog(Me) = DialogResult.OK Then
+                txtLogFile.Text = dialog.FileName
+            End If
+        End Using
+    End Sub
+
+    Private Sub upDownHours_ValueChanged(sender As Object, e As EventArgs) Handles upDownHours.ValueChanged
         SaveSettings()
     End Sub
 

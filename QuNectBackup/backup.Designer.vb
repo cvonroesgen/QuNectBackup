@@ -42,10 +42,17 @@ Partial Class backup
         Me.btnUserToken = New System.Windows.Forms.Button()
         Me.tabs = New System.Windows.Forms.TabControl()
         Me.tabAuth = New System.Windows.Forms.TabPage()
+        Me.lblDSN = New System.Windows.Forms.Label()
+        Me.cmbDSN = New System.Windows.Forms.ComboBox()
         Me.ckbUnicode = New System.Windows.Forms.CheckBox()
         Me.btnTest = New System.Windows.Forms.Button()
         Me.tabOptions = New System.Windows.Forms.TabPage()
-        Me.cmbFieldsToBackup = New System.Windows.Forms.ComboBox()
+        Me.btnLogFile = New System.Windows.Forms.Button()
+        Me.txtLogFile = New System.Windows.Forms.TextBox()
+        Me.ckbLogFile = New System.Windows.Forms.CheckBox()
+        Me.rdbOnlyEntryFields = New System.Windows.Forms.RadioButton()
+        Me.rdbAllFields = New System.Windows.Forms.RadioButton()
+        Me.rdbDefaultFields = New System.Windows.Forms.RadioButton()
         Me.ckbLogSQL = New System.Windows.Forms.CheckBox()
         Me.ckbLogAPI = New System.Windows.Forms.CheckBox()
         Me.lblHours = New System.Windows.Forms.Label()
@@ -71,8 +78,6 @@ Partial Class backup
         Me.btnCommandLine = New System.Windows.Forms.Button()
         Me.pb = New System.Windows.Forms.ProgressBar()
         Me.btnBackup = New System.Windows.Forms.Button()
-        Me.lblDSN = New System.Windows.Forms.Label()
-        Me.cmbDSN = New System.Windows.Forms.ComboBox()
         Me.ContextMenuStrip1.SuspendLayout()
         Me.tabs.SuspendLayout()
         Me.tabAuth.SuspendLayout()
@@ -245,7 +250,6 @@ Partial Class backup
         '
         Me.tabAuth.Controls.Add(Me.lblDSN)
         Me.tabAuth.Controls.Add(Me.cmbDSN)
-        Me.tabAuth.Controls.Add(Me.ckbUnicode)
         Me.tabAuth.Controls.Add(Me.btnTest)
         Me.tabAuth.Controls.Add(Me.txtPassword)
         Me.tabAuth.Controls.Add(Me.txtUsername)
@@ -267,14 +271,33 @@ Partial Class backup
         Me.tabAuth.Text = "Authentication"
         Me.tabAuth.UseVisualStyleBackColor = True
         '
+        'lblDSN
+        '
+        Me.lblDSN.AutoSize = True
+        Me.lblDSN.Location = New System.Drawing.Point(25, 10)
+        Me.lblDSN.Margin = New System.Windows.Forms.Padding(4, 0, 4, 0)
+        Me.lblDSN.Name = "lblDSN"
+        Me.lblDSN.Size = New System.Drawing.Size(43, 20)
+        Me.lblDSN.TabIndex = 85
+        Me.lblDSN.Text = "DSN"
+        '
+        'cmbDSN
+        '
+        Me.cmbDSN.FormattingEnabled = True
+        Me.cmbDSN.Location = New System.Drawing.Point(20, 38)
+        Me.cmbDSN.Margin = New System.Windows.Forms.Padding(4, 5, 4, 5)
+        Me.cmbDSN.Name = "cmbDSN"
+        Me.cmbDSN.Size = New System.Drawing.Size(570, 28)
+        Me.cmbDSN.TabIndex = 84
+        '
         'ckbUnicode
         '
         Me.ckbUnicode.AutoSize = True
-        Me.ckbUnicode.Location = New System.Drawing.Point(20, 453)
+        Me.ckbUnicode.Location = New System.Drawing.Point(12, 435)
         Me.ckbUnicode.Margin = New System.Windows.Forms.Padding(4, 5, 4, 5)
         Me.ckbUnicode.Name = "ckbUnicode"
         Me.ckbUnicode.Size = New System.Drawing.Size(343, 24)
-        Me.ckbUnicode.TabIndex = 83
+        Me.ckbUnicode.TabIndex = 54
         Me.ckbUnicode.Text = "Use QuNect Unicode ODBC for QuickBase "
         Me.ckbUnicode.UseVisualStyleBackColor = True
         '
@@ -290,7 +313,13 @@ Partial Class backup
         '
         'tabOptions
         '
-        Me.tabOptions.Controls.Add(Me.cmbFieldsToBackup)
+        Me.tabOptions.Controls.Add(Me.btnLogFile)
+        Me.tabOptions.Controls.Add(Me.txtLogFile)
+        Me.tabOptions.Controls.Add(Me.ckbLogFile)
+        Me.tabOptions.Controls.Add(Me.rdbOnlyEntryFields)
+        Me.tabOptions.Controls.Add(Me.rdbAllFields)
+        Me.tabOptions.Controls.Add(Me.rdbDefaultFields)
+        Me.tabOptions.Controls.Add(Me.ckbUnicode)
         Me.tabOptions.Controls.Add(Me.ckbLogSQL)
         Me.tabOptions.Controls.Add(Me.ckbLogAPI)
         Me.tabOptions.Controls.Add(Me.lblHours)
@@ -311,16 +340,65 @@ Partial Class backup
         Me.tabOptions.Text = "Options"
         Me.tabOptions.UseVisualStyleBackColor = True
         '
-        'cmbFieldsToBackup
+        'btnLogFile
         '
-        Me.cmbFieldsToBackup.FormattingEnabled = True
-        Me.cmbFieldsToBackup.Items.AddRange(New Object() {"Backup all fields except Report Link and Formula URL fields", "Backup only the five built-in and user entry fields. Exclude all lookup, summary," &
-                " formula and query fields.", "Backup all fields"})
-        Me.cmbFieldsToBackup.Location = New System.Drawing.Point(12, 248)
-        Me.cmbFieldsToBackup.Margin = New System.Windows.Forms.Padding(4, 5, 4, 5)
-        Me.cmbFieldsToBackup.Name = "cmbFieldsToBackup"
-        Me.cmbFieldsToBackup.Size = New System.Drawing.Size(932, 28)
-        Me.cmbFieldsToBackup.TabIndex = 49
+        Me.btnLogFile.AccessibleName = "Browse for command-line log file"
+        Me.btnLogFile.Location = New System.Drawing.Point(263, 384)
+        Me.btnLogFile.Margin = New System.Windows.Forms.Padding(4, 5, 4, 5)
+        Me.btnLogFile.Name = "btnLogFile"
+        Me.btnLogFile.Size = New System.Drawing.Size(42, 35)
+        Me.btnLogFile.TabIndex = 52
+        Me.btnLogFile.Text = "..."
+        Me.btnLogFile.UseVisualStyleBackColor = True
+        Me.btnLogFile.Visible = False
+        '
+        'txtLogFile
+        '
+        Me.txtLogFile.AccessibleName = "Command-line log file"
+        Me.txtLogFile.Location = New System.Drawing.Point(314, 389)
+        Me.txtLogFile.Margin = New System.Windows.Forms.Padding(4, 5, 4, 5)
+        Me.txtLogFile.Name = "txtLogFile"
+        Me.txtLogFile.ReadOnly = True
+        Me.txtLogFile.Size = New System.Drawing.Size(630, 26)
+        Me.txtLogFile.TabIndex = 53
+        Me.txtLogFile.Visible = False
+        '
+        'ckbLogFile
+        '
+        Me.ckbLogFile.AutoSize = True
+        Me.ckbLogFile.Location = New System.Drawing.Point(12, 389)
+        Me.ckbLogFile.Name = "ckbLogFile"
+        Me.ckbLogFile.TabIndex = 51
+        Me.ckbLogFile.Text = "Log activity including errors"
+        Me.ckbLogFile.UseVisualStyleBackColor = True
+        '
+        'rdbOnlyEntryFields
+        '
+        Me.rdbOnlyEntryFields.AutoSize = True
+        Me.rdbOnlyEntryFields.Location = New System.Drawing.Point(12, 248)
+        Me.rdbOnlyEntryFields.Name = "rdbOnlyEntryFields"
+        Me.rdbOnlyEntryFields.TabIndex = 49
+        Me.rdbOnlyEntryFields.Text = "Back up only built-in and user entry fields"
+        Me.rdbOnlyEntryFields.UseVisualStyleBackColor = True
+        '
+        'rdbAllFields
+        '
+        Me.rdbAllFields.AutoSize = True
+        Me.rdbAllFields.Location = New System.Drawing.Point(12, 281)
+        Me.rdbAllFields.Name = "rdbAllFields"
+        Me.rdbAllFields.TabIndex = 50
+        Me.rdbAllFields.Text = "Back up all fields"
+        Me.rdbAllFields.UseVisualStyleBackColor = True
+        '
+        'rdbDefaultFields
+        '
+        Me.rdbDefaultFields.AutoSize = True
+        Me.rdbDefaultFields.Checked = True
+        Me.rdbDefaultFields.Location = New System.Drawing.Point(12, 315)
+        Me.rdbDefaultFields.Name = "rdbDefaultFields"
+        Me.rdbDefaultFields.TabIndex = 51
+        Me.rdbDefaultFields.Text = "Back up all fields except Report Link and Formula URL fields"
+        Me.rdbDefaultFields.UseVisualStyleBackColor = True
         '
         'ckbLogSQL
         '
@@ -595,25 +673,6 @@ Partial Class backup
         Me.btnBackup.UseVisualStyleBackColor = True
         Me.btnBackup.Visible = False
         '
-        'lblDSN
-        '
-        Me.lblDSN.AutoSize = True
-        Me.lblDSN.Location = New System.Drawing.Point(25, 10)
-        Me.lblDSN.Margin = New System.Windows.Forms.Padding(4, 0, 4, 0)
-        Me.lblDSN.Name = "lblDSN"
-        Me.lblDSN.Size = New System.Drawing.Size(43, 20)
-        Me.lblDSN.TabIndex = 85
-        Me.lblDSN.Text = "DSN"
-        '
-        'cmbDSN
-        '
-        Me.cmbDSN.FormattingEnabled = True
-        Me.cmbDSN.Location = New System.Drawing.Point(20, 38)
-        Me.cmbDSN.Margin = New System.Windows.Forms.Padding(4, 5, 4, 5)
-        Me.cmbDSN.Name = "cmbDSN"
-        Me.cmbDSN.Size = New System.Drawing.Size(570, 28)
-        Me.cmbDSN.TabIndex = 84
-        '
         'backup
         '
         Me.AutoScaleDimensions = New System.Drawing.SizeF(9.0!, 20.0!)
@@ -684,7 +743,12 @@ Partial Class backup
     Friend WithEvents ckbLogSQL As CheckBox
     Friend WithEvents ckbLogAPI As CheckBox
     Friend WithEvents ckbUnicode As CheckBox
-    Friend WithEvents cmbFieldsToBackup As ComboBox
+    Friend WithEvents rdbOnlyEntryFields As RadioButton
+    Friend WithEvents rdbAllFields As RadioButton
+    Friend WithEvents rdbDefaultFields As RadioButton
+    Friend WithEvents ckbLogFile As CheckBox
+    Friend WithEvents btnLogFile As Button
+    Friend WithEvents txtLogFile As TextBox
     Friend WithEvents lblDSN As Label
     Friend WithEvents cmbDSN As ComboBox
 End Class
