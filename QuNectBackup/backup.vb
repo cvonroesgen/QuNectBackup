@@ -854,14 +854,6 @@ Public Class backup
                 End If
                 dr = quNectCmd.ExecuteReader()
 
-                If Not dr.HasRows Then
-                    PopUpMsgBox("Could not back up table " & dbid & ": no records were returned and no CSV file was written.", MsgBoxStyle.OkOnly, AppName)
-                    backupTable.result = False
-                    dr.Close()
-                    dr.Dispose()
-                    Exit Function
-                End If
-
                 filepath = folderPath & "\" & filenamePrefix & ".csv"
 
                 Using objWriter As New System.IO.StreamWriter(filepath)
@@ -1114,6 +1106,12 @@ Public Class backup
     Private Sub btnCommandLine_Click(sender As Object, e As EventArgs) Handles btnCommandLine.Click
         If cmbPassword.SelectedIndex <> PasswordOrToken.token Then
             PopUpMsgBox("This feature is only avialable when using a user token instead of a password.", MsgBoxStyle.OkOnly, AppName)
+            Exit Sub
+        End If
+        If String.IsNullOrWhiteSpace(txtBackupFolder.Text) Then
+            PopUpMsgBox("Please select a folder to back up to on the Options tab.", MsgBoxStyle.OkOnly, AppName)
+            tabs.SelectedTab = tabOptions
+            btnFolder.Focus()
             Exit Sub
         End If
         If ckbLogFile.Checked AndAlso txtLogFile.Text.Length = 0 Then
