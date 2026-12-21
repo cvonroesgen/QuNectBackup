@@ -680,7 +680,7 @@ Public Class backup
                         lstBackup.SelectedIndex = i
                         lblOverAllProgress.Text = "Backing up " & dbName
                     End If
-                    Dim dbid As String = dbName.Substring(dbName.LastIndexOf(" ") + 1)
+                    Dim dbid As String = Regex.Replace(dbName, "^.*?([^_ ]+)$", "$1")
                     If ckbAppFolders.Checked AndAlso dbidToAppName.ContainsKey(dbid) AndAlso dbidToAppName.Item(dbid) <> currentApplication Then
                         currentApplication = dbidToAppName.Item(dbid)
                         connectionString = buildConnectionString(dbidToAppName(dbid))
@@ -751,6 +751,7 @@ Public Class backup
             quickBaseSQL &= " WHERE fid2 > " & lookBackTimeStamp
         End If
         Dim catchErrorMessage = "Could Not Get record count For table " & dbid
+        Dim currentFieldName As String = Nothing
         Dim dr As OdbcDataReader = Nothing
         Using quNectCmd As New OdbcCommand(quickBaseSQL, quNectConn)
             Try
@@ -791,6 +792,7 @@ Public Class backup
                 Dim comma As String = ""
                 Dim selectList As String = ""
                 Dim csvHeader As String = ""
+                Dim fieldNames As New List(Of String)
                 While (dr.Read())
                     Dim label As String = dr.GetString(4)
                     Dim mode As String = dr.GetString(3)
@@ -804,6 +806,7 @@ Public Class backup
                     fieldTypes &= period & field_type
                     selectList &= comma & "fid" & fid
                     csvHeader &= comma & """" & label.Replace("""", """""") & """"
+                    fieldNames.Add(label)
                     period = "."
                     comma = ","
                 End While
@@ -847,7 +850,7 @@ Public Class backup
                 If upDownHours.Value > 0 Then
                     quickBaseSQL &= " WHERE fid2 > " & lookBackTimeStamp
                 End If
-                catchErrorMessage = "Could not backup table " & filenamePrefix & " because "
+                catchErrorMessage = "Could not backup table " & filenamePrefix
                 quNectCmd.CommandText = quickBaseSQL
                 If Not dr.IsClosed Then
                     dr.Close()
@@ -873,6 +876,7 @@ Public Class backup
                         End If
                         k += 1
                         For i = 0 To dr.FieldCount - 1
+                            currentFieldName = fieldNames(i)
                             If dr.GetValue(i) Is Nothing Or IsDBNull(dr.GetValue(i)) Then
                                 objWriter.Write(",")
                             Else
@@ -929,7 +933,7 @@ Public Class backup
                                         End Using
                                     End If
                                 Catch excpt As Exception
-                                    strCell = "Could not download " & strCell & " into " & folderPath & "\" & dbid & " because " & excpt.Message
+                                    strCell = "Could not download " & strCell & " for field " & currentFieldName & " into " & folderPath & "\" & dbid & " because " & excpt.Message
                                     backupTable.result = False
                                     If automode Then PopUpMsgBox(strCell, MsgBoxStyle.OkOnly, AppName)
                                 End Try
@@ -938,6 +942,7 @@ Public Class backup
                                 objWriter.Write("""")
                             End If
                             comma = ","
+                            currentFieldName = Nothing
                         Next
                         objWriter.Write(vbCrLf)
                         comma = ""
@@ -953,7 +958,8 @@ Public Class backup
                 dr.Dispose()
                 quNectCmd.Dispose()
             Catch excpt As Exception
-                backupTable.okayCancel = PopUpMsgBox(catchErrorMessage & " because " & excpt.Message() & vbCrLf & "Would you like to continue?", MsgBoxStyle.OkCancel, AppName)
+                Dim fieldContext As String = If(currentFieldName IsNot Nothing, " (field " & currentFieldName & ")", "")
+                backupTable.okayCancel = PopUpMsgBox(catchErrorMessage & fieldContext & " because " & excpt.Message() & vbCrLf & "Would you like to continue?", MsgBoxStyle.OkCancel, AppName)
                 backupTable.result = False
                 Exit Function
             End Try
